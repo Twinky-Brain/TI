@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Расчет энтропии сложной системы</title>
+    <style>
+        body { font-family: sans-serif; margin: 40px; background-color: #f4f4f9; color: #333; }
+        .container { max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        table { border-collapse: collapse; margin-top: 20px; }
+        td, th { padding: 5px; }
+        input[type="number"] { width: 80px; padding: 5px; text-align: center; }
+        .controls { margin-top: 20px; margin-bottom: 20px; display: flex; gap: 15px; align-items: center; }
+        button { padding: 8px 15px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; }
+        button:hover { background: #0056b3; }
+        .results { margin-top: 20px; padding: 15px; background: #e9ecef; border-radius: 4px; font-size: 1.1em; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Энтропия сложной системы H(X, Y)</h2>
+        
+        <div class="controls">
+            <label>Состояний системы X (строки): <input type="number" id="rows" value="2" min="2"></label>
+            <label>Состояний системы Y (столбцы): <input type="number" id="cols" value="2" min="2"></label>
+            <button onclick="generateTable()">Построить матрицу</button>
+        </div>
+
+        <div id="matrix-container"></div>
+
+        <div class="controls">
+            <button onclick="calculate()">Рассчитать энтропии</button>
+        </div>
+
+        <div class="results" id="results" style="display: none;"></div>
+    </div>
+
+    <script>
+        function generateTable() {
+            const rows = document.getElementById('rows').value;
+            const cols = document.getElementById('cols').value;
+            let html = '<table>';
+            
+            html += '<tr><th>X \\ Y</th>';
+            for(let j=0; j<cols; j++) html += `<th>y${j+1}</th>`;
+            html += '</tr>';
+
+            for(let i=0; i<rows; i++) {
+                html += `<tr><th>x${i+1}</th>`;
+                for(let j=0; j<cols; j++) {
+                    html += `<td><input type="number" class="cell" data-row="${i}" data-col="${j}" step="0.01" min="0" max="1" value="0"></td>`;
+                }
+                html += '</tr>';
+            }
+            html += '</table>';
+            document.getElementById('matrix-container').innerHTML = html;
+            document.getElementById('results').style.display = 'none';
+        }
+
+        async function calculate() {
+            const rows = parseInt(document.getElementById('rows').value);
+            const cols = parseInt(document.getElementById('cols').value);
+            const matrix = Array(rows).fill().map(() => Array(cols).fill(0));
+            
+            document.querySelectorAll('.cell').forEach(input => {
+                const r = input.getAttribute('data-row');
+                const c = input.getAttribute('data-col');
+                matrix[r][c] = parseFloat(input.value) || 0;
+            });
+
+            const res = await fetch('/api/calculate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ matrix })
+            });
+
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.style.display = 'block';
+
+            if(res.ok) {
+                const data = await res.json();
+                resultsDiv.innerHTML = `
+                    <p><strong>Совместная энтропия H(X, Y):</strong> ${data.H_XY} бит</p>
+                    <p><strong>Безусловная энтропия H(X):</strong> ${data.H_X} бит</p>
+                    <p><strong>Безусловная энтропия H(Y):</strong> ${data.H_Y} бит</p>
+                    <p><strong>Условная энтропия H(X|Y):</strong> ${data.H_X_given_Y} бит</p>
+                    <p><strong>Условная энтропия H(Y|X):</strong> ${data.H_Y_given_X} бит</p>
+                `;
+            } else {
+                const error = await res.json();
+                resultsDiv.innerHTML = `<p style="color: red;"><strong>Ошибка:</strong> ${error.detail}</p>`;
+            }
+        }
+
+        generateTable();
+    </script>
+</body>
+</html>
